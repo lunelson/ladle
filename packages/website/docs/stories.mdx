@@ -75,6 +75,161 @@ Level
 
 There are limitations in place to support features like the automatic code-splitting or [meta](./meta) file. Some parts of the stories' syntax must be static and serializable.
 
+### React Fast Refresh Compatibility
+
+Ladle uses [React Fast Refresh](https://github.com/facebook/react/tree/main/packages/react-refresh) for hot module replacement, which provides instant updates during development. However, React Fast Refresh has specific requirements that can affect your story organization.
+
+:::warning[The Trade-off]
+
+The `export default` pattern for story metadata breaks React Fast Refresh:
+
+```tsx title="❌ Breaks Fast Refresh"
+import type { StoryDefault, Story } from "@ladle/react";
+
+// This export default breaks React Fast Refresh
+export default {
+  title: "My Component",
+} satisfies StoryDefault;
+
+export const Basic: Story = () => <MyComponent />;
+// Changes to this file will cause full page reloads instead of fast refresh
+```
+
+When you use `export default` with an object, React Fast Refresh cannot track the component identity and falls back to full page reloads, losing component state and slowing development.
+
+:::
+
+#### Solution 1: File-Based Organization (Simple)
+
+Use file naming patterns to control story organization without `export default`:
+
+:::tip[Fast Refresh Compatible]
+
+```tsx title="✅ Fast Refresh Compatible"
+// File: src/components--my-component--variants.stories.tsx
+import type { Story } from "@ladle/react";
+
+export const Basic: Story = () => <MyComponent />;
+export const WithProps: Story = () => <MyComponent variant="primary" />;
+// Fast refresh works perfectly - no export default needed
+```
+
+The file name `components--my-component--variants.stories.tsx` creates the path `Components/My Component/Variants` automatically.
+
+:::
+
+#### Solution 2: Modular Organization (Advanced)
+
+For complex projects, separate your story index from component files:
+
+:::info[Index File Pattern]
+
+```tsx title="✅ Index File (No React Components)"
+// File: src/features/user-profile.stories.ts
+import type { StoryDefault } from "@ladle/react";
+
+// Safe to use export default - this file has no React components
+export default {
+  title: "Features/User Profile",
+  decorators: [
+    (Story) => (
+      <UserProvider>
+        <Story />
+      </UserProvider>
+    ),
+  ],
+  args: { theme: "light" },
+} satisfies StoryDefault;
+
+// Barrel exports from separate story files
+export * from "./profile-header.story";
+export * from "./profile-avatar.story";
+export * from "./profile-settings.story";
+```
+
+:::
+
+:::tip[Component Story Files]
+
+```tsx title="✅ Component Story Files (Fast Refresh Compatible)"
+// File: src/features/profile-header.story.tsx
+import type { Story } from "@ladle/react";
+import { ProfileHeader } from "../components/ProfileHeader";
+
+export const BasicHeader: Story = ({ theme }) => (
+  <ProfileHeader name="John Doe" theme={theme} />
+);
+
+export const LongNameHandling: Story = ({ theme }) => (
+  <ProfileHeader name="Very Long Name That Might Wrap" theme={theme} />
+);
+
+// Fast refresh works perfectly in these files
+```
+
+:::
+
+Configure Ladle to only scan index files:
+
+```js title=".ladle/config.mjs"
+/** @type {import('@ladle/react').UserConfig} */
+export default {
+  stories: "src/**/*.stories.{js,ts}", // Only index files, not .story.tsx
+};
+```
+
+#### Advanced Story Naming
+
+Use underscores in function names to create nested story structures:
+
+:::note[Creating Nested Stories]
+
+```tsx title="Creating Nested Stories"
+// Creates: "Features/User Profile/Header/Basic"
+export const Header_Basic: Story = () => <ProfileHeader name="John" />;
+
+// Creates: "Features/User Profile/Header/Long Name"
+export const Header_LongName: Story = () => (
+  <ProfileHeader name="Very Long Name" />
+);
+
+// Creates: "Features/User Profile/Avatar/Small"
+export const Avatar_Small: Story = () => <Avatar size="small" />;
+```
+
+:::
+
+For simple word separation without nesting, use PascalCase:
+
+```tsx title="Flat Story Names"
+// Creates: "Features/User Profile/Header Basic" (no extra nesting)
+export const HeaderBasic: Story = () => <ProfileHeader name="John" />;
+
+// Creates: "Features/User Profile/Avatar Small" (no extra nesting)
+export const AvatarSmall: Story = () => <Avatar size="small" />;
+```
+
+#### Choosing the Right Pattern
+
+:::tip[When to Use File-Based Organization]
+
+- You have simple story structures
+- You prefer explicit file naming
+- You don't need complex metadata or decorators
+
+:::
+
+:::info[When to Use Modular Organization]
+
+- You have many story variants per component
+- You need shared decorators, args, or metadata
+- You want to organize stories by feature or domain
+- You prefer cleaner file names
+
+:::
+
+Both patterns maintain fast refresh while giving you full control over story organization.
+
 ### `storyName`, `title` and `meta` need to be serializable
 
 ```tsx
